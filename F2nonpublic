@@ -1,1 +1,226 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SiCredi App | Simulador Financiero Agrícola</title>
+    <!-- Google Fonts & Bootstrap / Estilos limpios -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #f4f7f6; color: #333; margin: 0; padding: 20px; }
+        .container { max-width: 900px; margin: 0 auto; background: #fff; padding: 30px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.08); }
+        h1 { color: #1e3a1e; font-size: 1.5rem; border-bottom: 2px solid #84cc16; padding-bottom: 10px; }
+        .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 20px; margin-top: 20px; }
+        .form-group { display: flex; flex-direction: column; }
+        label { font-weight: 600; margin-bottom: 6px; font-size: 0.9rem; color: #4b5563; }
+        input, select { padding: 10px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 1rem; }
+        button { background-color: #16a34a; color: white; border: none; padding: 12px 20px; font-size: 1rem; font-weight: bold; border-radius: 6px; cursor: pointer; margin-top: 20px; width: 100%; transition: background 0.2s; }
+        button:hover { background-color: #15803d; }
+        .results-box { margin-top: 30px; background: #f9fafb; border: 1px solid #e5e7eb; padding: 20px; border-radius: 8px; white-space: pre-wrap; font-family: monospace; font-size: 0.85rem; line-height: 1.5; }
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; font-size: 0.85rem; }
+        th, td { border: 1px solid #d1d5db; padding: 8px; text-align: left; }
+        th { background-color: #e5e7eb; font-weight: 600; }
+    </style>
+</head>
+<body>
 
+<div class="container">
+    <h1><i class="fa-solid fa-seedling"></i> SiCredi Web — Simulador de Crédito Refaccionario</h1>
+    
+    <div class="form-grid">
+        <div class="form-group">
+            <label>Precio del Tractor ($):</label>
+            <input type="number" id="txtPrecio" value="1200000">
+        </div>
+        <div class="form-group">
+            <label>Enganche (%):</label>
+            <input type="number" id="txtEnganche" value="20">
+        </div>
+        <div class="form-group">
+            <label>Tasa Anual Base (%):</label>
+            <input type="number" id="txtTasa" value="15" step="0.1">
+        </div>
+        <div class="form-group">
+            <label>Plazo (Años):</label>
+            <input type="number" id="txtPlazo" value="5">
+        </div>
+        <div class="form-group">
+            <label>Flujo Neto Agrícola ($):</label>
+            <input type="number" id="txtFlujoNeto" value="450000">
+        </div>
+        <div class="form-group">
+            <label>Frecuencia de Pago:</label>
+            <select id="selFrecuencia">
+                <option value="12">Mensual</option>
+                <option value="4">Trimestral</option>
+                <option value="2">Semestral</option>
+                <option value="1" selected>Anual</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label>Método de Amortización:</label>
+            <select id="selMetodo">
+                <option value="frances">Francés (Cuota Fija)</option>
+                <option value="aleman">Alemán (Capital Fijo)</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label>IVA sobre Intereses (%):</label>
+            <input type="number" id="txtIVA" value="16">
+        </div>
+    </div>
+
+    <button onclick="calcularSimulacion()">Calcular Simulación Financiera</button>
+
+    <div id="txtResultados" class="results-box">Los resultados aparecerán aquí al hacer clic en calcular...</div>
+    
+    <div id="contenedorTabla" style="overflow-x:auto;"></div>
+</div>
+
+<script>
+function calcularSimulacion() {
+    try {
+        // 1. Obtener Inputs
+        let precioTractor = parseFloat(document.getElementById('txtPrecio').value) || 0;
+        let enganchePorcentaje = parseFloat(document.getElementById('txtEnganche').value) || 0;
+        let tasaBase = parseFloat(document.getElementById('txtTasa').value) || 0;
+        let plazoAnios = parseFloat(document.getElementById('txtPlazo').value) || 0;
+        let fNeto = parseFloat(document.getElementById('txtFlujoNeto').value) || 0;
+        let pagosPorAnio = parseInt(document.getElementById('selFrecuencia').value);
+        let esFrances = document.getElementById('selMetodo').value === 'frances';
+        let porcentajeIVA = parseFloat(document.getElementById('txtIVA').value) || 0;
+
+        let formatoPesos = (val) => val.toLocaleString('es-MX', { style: 'currency', currency: 'MXN' });
+
+        // Cálculos base
+        let enganche = precioTractor * (enganchePorcentaje / 100);
+        let montoFinanciar = precioTractor - enganche;
+        let numeroPagos = Math.round(plazoAnios * pagosPorAnio);
+        let tasaAnualDecimal = tasaBase / 100;
+        let tasaPeriodo = tasaAnualDecimal / pagosPorAnio; // Simplificado nominal acorde al código original
+
+        if (numeroPagos <= 0 || montoFinanciar <= 0) {
+            alert("Por favor, revise los valores ingresados.");
+            return;
+        }
+
+        let totalPagar = 0;
+        let intereses = 0;
+        let pagoInicial = 0;
+        let pagoFinal = 0;
+        let amortizacionTabla = [];
+
+        // 2. Lógica Método Francés o Alemán
+        if (esFrances) {
+            let pagoPeriodo = 0;
+            if (tasaPeriodo === 0) {
+                pagoPeriodo = montoFinanciar / numeroPagos;
+            } else {
+                pagoPeriodo = (montoFinanciar * tasaPeriodo) / (1 - Math.pow(1 + tasaPeriodo, -numeroPagos));
+            }
+            pagoInicial = pagoPeriodo;
+            pagoFinal = pagoPeriodo;
+            totalPagar = pagoPeriodo * numeroPagos;
+
+            let saldoTemp = montoFinanciar;
+            for (let i = 1; i <= numeroPagos; i++) {
+                let interesP = saldoTemp * tasaPeriodo;
+                let ivaInteresP = interesP * (porcentajeIVA / 100);
+                let capitalP = pagoPeriodo - interesP;
+                if (i === numeroPagos) { capitalP = saldoTemp; }
+                saldoTemp -= capitalP;
+                if (saldoTemp < 0.01) saldoTemp = 0;
+                amortizacionTabla.push({ periodo: i, pago: capitalP + interesP + ivaInteresP, interes: interesP, iva: ivaInteresP, capital: capitalP, saldo: saldoTemp });
+            }
+            intereses = amortizacionTabla.reduce((acc, curr) => acc + curr.interes, 0);
+            totalPagar = amortizacionTabla.reduce((acc, curr) => acc + curr.pogtoTotal || (acc + curr.capital + curr.interes + curr.iva), 0);
+
+        } else {
+            // Método Alemán
+            let capitalFijo = montoFinanciar / numeroPagos;
+            let saldoTemp = montoFinanciar;
+            for (let i = 1; i <= numeroPagos; i++) {
+                let interesP = saldoTemp * tasaPeriodo;
+                let ivaInteresP = interesP * (porcentajeIVA / 100);
+                let capitalP = (i === numeroPagos) ? saldoTemp : capitalFijo;
+                let pagoP = capitalP + interesP;
+                saldoTemp -= capitalP;
+                if (saldoTemp < 0.01) saldoTemp = 0;
+                amortizacionTabla.push({ periodo: i, pago: pagoP + ivaInteresP, interes: interesP, iva: ivaInteresP, capital: capitalP, saldo: saldoTemp });
+                if (i === 1) pagoInicial = pagoP + ivaInteresP;
+                if (i === numeroPagos) pagoFinal = pagoP + ivaInteresP;
+            }
+            totalPagar = amortizacionTabla.reduce((acc, curr) => acc + curr.pago, 0);
+            intereses = amortizacionTabla.reduce((acc, curr) => acc + curr.interes, 0);
+        }
+
+        // Servicio Anual de Deuda (Primer Año)
+        let pagosPrimerAnio = Math.min(numeroPagos, pagosPorAnio);
+        let servicioDeudaAnual = 0;
+        for (let i = 0; i < pagosPrimerAnio; i++) {
+            servicioDeudaAnual += amortizacionTabla[i].pago;
+        }
+
+        // Capacidad de pago y DSCR
+        let porcentajeFlujoUsable = 0.65;
+        let dscrMinimo = 1.30;
+        let flujoUsable = fNeto * porcentajeFlujoUsable;
+        let dscrSinAjuste = servicioDeudaAnual > 0 ? fNeto / servicioDeudaAnual : 0;
+        let dscrAjustado = servicioDeudaAnual > 0 ? flujoUsable / servicioDeudaAnual : 0;
+        let pagoMaxPermitido = flujoUsable / dscrMinimo;
+
+        // 3. Renderizar Resultados en Texto
+        let textoRes = `==== RESULTADOS DE LA SIMULACIÓN ====\n`;
+        textoRes += `Enganche: ${formatoPesos(enganche)}\n`;
+        textoRes += `Monto a financiar: ${formatoPesos(montoFinanciar)}\n\n`;
+        textoRes += `MÉTODO DE AMORTIZACIÓN: ${esFrances ? 'FRANCÉS' : 'ALEMÁN'}\n`;
+        if (esFrances) {
+            textoRes += `Pago por período: ${formatoPesos(pagoInicial)}\n`;
+        } else {
+            textoRes += `Primer pago: ${formatoPesos(pagoInicial)}\n`;
+            textoRes += `Último pago: ${formatoPesos(pagoFinal)}\n`;
+        }
+        textoRes += `Número de pagos: ${numeroPagos}\n`;
+        textoRes += `Total a pagar (con IVA): ${formatoPesos(totalPagar)}\n`;
+        textoRes += `Intereses totales: ${formatoPesos(intereses)}\n\n`;
+        
+        textoRes += `=== CAPACIDAD DE PAGO ===\n`;
+        textoRes += `Flujo antes de deuda: ${formatoPesos(fNeto)}\n`;
+        textoRes += `Flujo usable (65%): ${formatoPesos(flujoUsable)}\n`;
+        textoRes += `Servicio anual de deuda: ${formatoPesos(servicioDeudaAnual)}\n`;
+        textoRes += `Pago máximo permitido: ${formatoPesos(pagoMaxPermitido)}\n`;
+        textoRes += `DSCR ajustado: ${dscrAjustado.toFixed(2)}\n\n`;
+
+        if (dscrAjustado >= dscrMinimo) {
+            textoRes += `✓ CAPACIDAD DE PAGO SUFICIENTE\nDictamen preliminar SiCredi: CUMPLE EL CRITERIO DE CAPACIDAD`;
+        } else {
+            textoRes += `⚠ CAPACIDAD DE PAGO INSUFICIENTE\nDictamen preliminar SiCredi: NO CUMPLE EL CRITERIO DE CAPACIDAD`;
+        }
+
+        document.getElementById('txtResultados').innerText = textoRes;
+
+        // 4. Renderizar Tabla HTML
+        let htmlTabla = `<h3>=== TABLA DE AMORTIZACIÓN ===</h3>`;
+        htmlTabla += `<table><tr><th>Periodo</th><th>Pago</th><th>Interés</th><th>IVA</th><th>Capital</th><th>Saldo</th></tr>`;
+        amortizacionTabla.forEach(row => {
+            htmlTabla += `<tr>
+                <td>${row.periodo}</td>
+                <td>${formatoPesos(row.pago)}</td>
+                <td>${formatoPesos(row.interes)}</td>
+                <td>${formatoPesos(row.iva)}</td>
+                <td>${formatoPesos(row.capital)}</td>
+                <td>${formatoPesos(row.saldo)}</td>
+            </tr>`;
+        });
+        htmlTabla += `</table>`;
+        document.getElementById('contenedorTabla').innerHTML = htmlTabla;
+
+    } catch (err) {
+        alert("Error en el cálculo: " + err.message);
+    }
+}
+</script>
+
+</body>
+</html>
